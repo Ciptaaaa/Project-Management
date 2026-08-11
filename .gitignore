@@ -5,14 +5,30 @@
 
 # Build
 /bin
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+
+main
+Project-Management
+
+# Test & coverage
+*.test
+*.out
+coverage.html
+
+
+#DOCS
+DEPLOYMENT.md
 
 # IDE
 .vscode/
 .idea/
+*.swp
 
 # OS
 .DS_Store
 Thumbs.db
-
-#DOCS
-.DEPLOYMENT.md
