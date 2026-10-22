@@ -18,6 +18,7 @@ func main() {
 	config.ConnectDB()
 	seed.SeedAdmin()
 	app:= fiber.New()
+	log.Printf("CORS allowed origin: %q", config.AppConfig.FrontendURL)
 	app.Use(cors.New(cors.Config{
 		AllowOrigins: []string{config.AppConfig.FrontendURL},
 		AllowHeaders: []string{"Origin", "Content-Type", "Accept", "Authorization"},
