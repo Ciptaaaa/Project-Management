@@ -1,24 +1,32 @@
 package routes
 
 import (
+	"time"
+
 	"github.com/Ciptaaaa/Project-Management.git/controllers"
 	"github.com/Ciptaaaa/Project-Management.git/middleware"
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/limiter"
 )
 
 func Setup(app *fiber.App,
-	 userControl *controllers.UserController,
-	 boardControl *controllers.BoardController,
-	 listControl *controllers.ListController,
-	 controllerControl *controllers.CardController,
-	 labelControl *controllers.LabelController,
-	 attachmentControl *controllers.AttachmentController,
-	 commentControl *controllers.CommentController,
-	 ){
+	userControl *controllers.UserController,
+	boardControl *controllers.BoardController,
+	listControl *controllers.ListController,
+	controllerControl *controllers.CardController,
+	labelControl *controllers.LabelController,
+	attachmentControl *controllers.AttachmentController,
+	commentControl *controllers.CommentController,
+	checklistControl *controllers.ChecklistController,
+) {
+	authLimiter := limiter.New(limiter.Config{
+		Max:        20,
+		Expiration: 1 * time.Minute,
+	})
 
-	app.Post("/v1/auth/register", userControl.Register)
-	app.Post("/v1/auth/login", userControl.Login)
-	app.Post("/v1/auth/refresh", userControl.RefreshToken)
+	app.Post("/v1/auth/register", authLimiter, userControl.Register)
+	app.Post("/v1/auth/login", authLimiter, userControl.Login)
+	app.Post("/v1/auth/refresh", authLimiter, userControl.RefreshToken)
 	app.Post("/v1/auth/logout", userControl.Logout)
 
 	//JWT PROTECTED ROUTES v2 
@@ -49,11 +57,15 @@ func Setup(app *fiber.App,
 	//board group
 	boardGroup := api.Group("/boards")
 	boardGroup.Post("/",boardControl.CreateBoard)
+	boardGroup.Get("/my",boardControl.GetMyBoardPaginate)
+	boardGroup.Get("/:id", boardControl.GetBoardDetail)
 	boardGroup.Put("/:id",boardControl.UpdateBoard)
+	boardGroup.Delete("/:id", boardControl.DeleteBoard)
+	boardGroup.Get("/:id/members", boardControl.GetBoardMembers)
 	boardGroup.Post("/:id/members", boardControl.AddBoardMembers)
 	boardGroup.Delete("/:id/members", boardControl.RemoveBoardMembers)
-	boardGroup.Get("/my",boardControl.GetMyBoardPaginate)
 	boardGroup.Get("/:board_id/lists",listControl.GetListOnBoard)
+	boardGroup.Get("/:board_id/cards", controllerControl.SearchBoardCards)
 	boardGroup.Put("/:board_id/position",listControl.UpdateListPosition)
 
 	//list group
@@ -85,7 +97,14 @@ func Setup(app *fiber.App,
 	//coment group
 	cardGroup.Post("/:id/comments", commentControl.CreateComment)
 	cardGroup.Get("/:id/comments", commentControl.GetComments)
+	cardGroup.Put("/:id/comments/:comment_id", commentControl.UpdateComment)
 	cardGroup.Delete("/:id/comments/:comment_id", commentControl.DeleteComment)
+
+	//checklist group
+	cardGroup.Post("/:id/checklists", checklistControl.CreateChecklist)
+	cardGroup.Get("/:id/checklists", checklistControl.GetChecklists)
+	cardGroup.Put("/:id/checklists/:checklist_id", checklistControl.UpdateChecklist)
+	cardGroup.Delete("/:id/checklists/:checklist_id", checklistControl.DeleteChecklist)
 
 	//label group 
 	labelGroup := api.Group("/labels")

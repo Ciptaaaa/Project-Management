@@ -14,10 +14,11 @@ import (
 
 type BoardController struct {
 	service services.BoardService
+	authz   services.AuthzService
 }
 
-func NewBoardController(s services.BoardService) *BoardController{
-	return &BoardController{service: s}
+func NewBoardController(s services.BoardService, authz services.AuthzService) *BoardController {
+	return &BoardController{service: s, authz: authz}
 }
 
 func (c *BoardController) CreateBoard (ctx fiber.Ctx)error{
@@ -50,96 +51,189 @@ var err error
 	return utils.Success(ctx,"Successfully Created Board",board)
 }
 
-func (c *BoardController) UpdateBoard(ctx fiber.Ctx)error{
+func (c *BoardController) UpdateBoard(ctx fiber.Ctx) error {
 	publicID := ctx.Params("id")
-	board:= new (models.Board)
+	if _, err := uuid.Parse(publicID); err != nil {
+		return utils.BadRequest(ctx, "ID not valid", err.Error())
+	}
 
-	if err := ctx.Bind().Body(board);err != nil{
+	requesterID, requesterRole, err := extractRequester(ctx)
+	if err != nil {
+		return utils.Unauthorized(ctx, "Invalid token claims", err.Error())
+	}
+	if err := c.authz.CanManageBoard(publicID, requesterID, requesterRole); err != nil {
+		return respondAuthzError(ctx, err)
+	}
+
+	board := new(models.Board)
+	if err := ctx.Bind().Body(board); err != nil {
 		return utils.BadRequest(ctx, "Failed Parsed Data", err.Error())
 	}
 
-	if _, err := uuid.Parse(publicID); err != nil{
-		return utils.BadRequest(ctx, "ID not valid", err.Error())
-	}
 	existingBoard, err := c.service.GetByPublicID(publicID)
 	if err != nil {
-		return utils.NotFound(ctx, "Board Not Found!",err.Error())
+		return utils.NotFound(ctx, "Board Not Found!", err.Error())
 	}
-	board.InternalID= existingBoard.InternalID
+	board.InternalID = existingBoard.InternalID
 	board.PublicID = existingBoard.PublicID
 	board.OwnerID = existingBoard.OwnerID
-	board.OwnerPublicID= existingBoard.OwnerPublicID
-	board.CreatedAt= existingBoard.CreatedAt
+	board.OwnerPublicID = existingBoard.OwnerPublicID
+	board.CreatedAt = existingBoard.CreatedAt
 
-	if err := c.service.Update(board); err != nil{
-		return utils.BadRequest(ctx, "Faile Update Board", err.Error())
+	if err := c.service.Update(board); err != nil {
+		return utils.BadRequest(ctx, "Failed Update Board", err.Error())
 	}
 
 	return utils.Success(ctx, "Successfully Update Board", board)
 }
 
-func (c *BoardController) AddBoardMembers(ctx fiber.Ctx) error{
+func (c *BoardController) GetBoardDetail(ctx fiber.Ctx) error {
 	publicID := ctx.Params("id")
+	if _, err := uuid.Parse(publicID); err != nil {
+		return utils.BadRequest(ctx, "ID not valid", err.Error())
+	}
+
+	requesterID, requesterRole, err := extractRequester(ctx)
+	if err != nil {
+		return utils.Unauthorized(ctx, "Invalid token claims", err.Error())
+	}
+	if err := c.authz.CanAccessBoard(publicID, requesterID, requesterRole); err != nil {
+		return respondAuthzError(ctx, err)
+	}
+
+	board, err := c.service.GetByPublicID(publicID)
+	if err != nil {
+		return utils.NotFound(ctx, "Board Not Found!", err.Error())
+	}
+	return utils.Success(ctx, "Successfully Get Board", board)
+}
+
+func (c *BoardController) DeleteBoard(ctx fiber.Ctx) error {
+	publicID := ctx.Params("id")
+	if _, err := uuid.Parse(publicID); err != nil {
+		return utils.BadRequest(ctx, "ID not valid", err.Error())
+	}
+
+	requesterID, requesterRole, err := extractRequester(ctx)
+	if err != nil {
+		return utils.Unauthorized(ctx, "Invalid token claims", err.Error())
+	}
+	if err := c.authz.CanManageBoard(publicID, requesterID, requesterRole); err != nil {
+		return respondAuthzError(ctx, err)
+	}
+
+	if err := c.service.Delete(publicID); err != nil {
+		return utils.BadRequest(ctx, "Failed Delete Board", err.Error())
+	}
+	return utils.Success(ctx, "Successfully Delete Board", publicID)
+}
+
+func (c *BoardController) GetBoardMembers(ctx fiber.Ctx) error {
+	publicID := ctx.Params("id")
+	if _, err := uuid.Parse(publicID); err != nil {
+		return utils.BadRequest(ctx, "ID not valid", err.Error())
+	}
+
+	requesterID, requesterRole, err := extractRequester(ctx)
+	if err != nil {
+		return utils.Unauthorized(ctx, "Invalid token claims", err.Error())
+	}
+	if err := c.authz.CanAccessBoard(publicID, requesterID, requesterRole); err != nil {
+		return respondAuthzError(ctx, err)
+	}
+
+	members, err := c.service.GetMembers(publicID)
+	if err != nil {
+		return utils.BadRequest(ctx, "Failed Get Members", err.Error())
+	}
+	return utils.Success(ctx, "Successfully Get Board Members", members)
+}
+
+func (c *BoardController) AddBoardMembers(ctx fiber.Ctx) error {
+	publicID := ctx.Params("id")
+	if _, err := uuid.Parse(publicID); err != nil {
+		return utils.BadRequest(ctx, "ID not valid", err.Error())
+	}
+
+	requesterID, requesterRole, err := extractRequester(ctx)
+	if err != nil {
+		return utils.Unauthorized(ctx, "Invalid token claims", err.Error())
+	}
+	if err := c.authz.CanManageBoard(publicID, requesterID, requesterRole); err != nil {
+		return respondAuthzError(ctx, err)
+	}
 
 	var userIDs []string
-
-	if err := ctx.Bind().Body(&userIDs);err != nil {
-		return utils.BadRequest(ctx, "Failed Parsed Data",err.Error())
+	if err := ctx.Bind().Body(&userIDs); err != nil {
+		return utils.BadRequest(ctx, "Failed Parsed Data", err.Error())
 	}
 
 	if err := c.service.AddMembers(publicID, userIDs); err != nil {
-		 return utils.BadRequest(ctx, "Failed Added Members",err.Error())
+		return utils.BadRequest(ctx, "Failed Added Members", err.Error())
 	}
 
 	return utils.Success(ctx, "Successfully added member", nil)
 }
 
-func (c *BoardController) RemoveBoardMembers(ctx fiber.Ctx) error{
+func (c *BoardController) RemoveBoardMembers(ctx fiber.Ctx) error {
 	publicID := ctx.Params("id")
+	if _, err := uuid.Parse(publicID); err != nil {
+		return utils.BadRequest(ctx, "ID not valid", err.Error())
+	}
+
+	requesterID, requesterRole, err := extractRequester(ctx)
+	if err != nil {
+		return utils.Unauthorized(ctx, "Invalid token claims", err.Error())
+	}
+	if err := c.authz.CanManageBoard(publicID, requesterID, requesterRole); err != nil {
+		return respondAuthzError(ctx, err)
+	}
 
 	var userIDs []string
-
-	if err := ctx.Bind().Body(&userIDs);err != nil {
-		return utils.BadRequest(ctx, "Failed Parsed Data",err.Error())
+	if err := ctx.Bind().Body(&userIDs); err != nil {
+		return utils.BadRequest(ctx, "Failed Parsed Data", err.Error())
 	}
 
 	if err := c.service.RemoveMembers(publicID, userIDs); err != nil {
-		 return utils.BadRequest(ctx, "Failed deleted Members",err.Error())
+		return utils.BadRequest(ctx, "Failed deleted Members", err.Error())
 	}
 
 	return utils.Success(ctx, "Successfully remove members", nil)
 }
 
-func (c *BoardController) GetMyBoardPaginate(ctx fiber.Ctx) error{
-	claims,ok := ctx.Locals("user").(jwt.MapClaims)
-	if !ok {
-		return utils.Unauthorized(ctx, "Invalid token claims", "")
+func (c *BoardController) GetMyBoardPaginate(ctx fiber.Ctx) error {
+	userID, _, err := extractRequester(ctx)
+	if err != nil {
+		return utils.Unauthorized(ctx, "Invalid token claims", err.Error())
 	}
 
-	userID, ok := claims["public_id"].(string)
-
-	if !ok {
-		return utils.Unauthorized(ctx, "Invalid token claims", "public_id missing or invalid")
+	page, err := strconv.Atoi(ctx.Query("page", "1"))
+	if err != nil || page < 1 {
+		page = 1
 	}
+	limit, err := strconv.Atoi(ctx.Query("limit", "10"))
+	if err != nil || limit < 1 {
+		limit = 10
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	offset := (page - 1) * limit
 
-	page, _ := strconv.Atoi(ctx.Query("page","1"))
-	limit, _ := strconv.Atoi(ctx.Query("limit","10"))
-	offset := (page- 1) * limit
+	filter := ctx.Query("filter", "")
+	sort := ctx.Query("sort", "")
 
-	filter := ctx.Query("filter","")
-	sort:= ctx.Query("sort", "")
-
-	boards,total, err := c.service.GetAllByUserPaginate(userID,filter,sort, limit,offset)
-	if err != nil{
-		return utils.InternalServerError(ctx, "Internal Server Error",err.Error())
+	boards, total, err := c.service.GetAllByUserPaginate(userID, filter, sort, limit, offset)
+	if err != nil {
+		return utils.InternalServerError(ctx, "Internal Server Error", err.Error())
 	}
 	meta := utils.PaginationMeta{
-		Page:page,
-		Limit: limit,
-		Total: int(total),
-		TotalPage: int(math.Ceil(float64(total)/float64(limit))),
-		Filter: filter,
-		Sort: sort,
+		Page:      page,
+		Limit:     limit,
+		Total:     int(total),
+		TotalPage: int(math.Ceil(float64(total) / float64(limit))),
+		Filter:    filter,
+		Sort:      sort,
 	}
 
 	return utils.SuccessPagination(ctx, "Successfully Get Data Board", boards, meta)

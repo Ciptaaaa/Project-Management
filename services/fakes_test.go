@@ -79,6 +79,7 @@ type cardFake struct {
 	FindByIDFn                 func(id uint) (*models.Card, error)
 	FindByPublicIDFn           func(publicID string) (*models.Card, error)
 	FindByListIDFn             func(listID string) ([]models.Card, error)
+	SearchByBoardFn            func(boardPublicID, query, labelPublicID, assigneePublicID, due string) ([]models.Card, error)
 	FindCardPositionByListIDFn func(id int64) (*models.CardPosition, error)
 	UpdatePositionFn           func(listID string, position []string) error
 	AddLabelFn                 func(cardID, labelID uint) error
@@ -127,6 +128,13 @@ func (f *cardFake) FindByListID(listID string) ([]models.Card, error) {
 		panic("cardFake.FindByListID called without a stub")
 	}
 	return f.FindByListIDFn(listID)
+}
+
+func (f *cardFake) SearchByBoard(boardPublicID, query, labelPublicID, assigneePublicID, due string) ([]models.Card, error) {
+	if f.SearchByBoardFn == nil {
+		panic("cardFake.SearchByBoard called without a stub")
+	}
+	return f.SearchByBoardFn(boardPublicID, query, labelPublicID, assigneePublicID, due)
 }
 
 func (f *cardFake) FindCardPositionByListID(id int64) (*models.CardPosition, error) {
@@ -241,6 +249,7 @@ func (f *listFake) FindByID(id uint) (*models.List, error) {
 type boardFake struct {
 	CreateFn                func(board *models.Board) error
 	UpdateFn                func(board *models.Board) error
+	DeleteFn                func(publicID string) error
 	FindByPublicIDFn        func(publicID string) (*models.Board, error)
 	AddMemberFn             func(boardID uint, userIDs []uint) error
 	RemoveMemberFn          func(boardID uint, userIDs []uint) error
@@ -259,6 +268,13 @@ func (f *boardFake) Update(board *models.Board) error {
 		panic("boardFake.Update called without a stub")
 	}
 	return f.UpdateFn(board)
+}
+
+func (f *boardFake) Delete(publicID string) error {
+	if f.DeleteFn == nil {
+		panic("boardFake.Delete called without a stub")
+	}
+	return f.DeleteFn(publicID)
 }
 
 func (f *boardFake) FindByPublicID(publicID string) (*models.Board, error) {
@@ -293,6 +309,7 @@ type commentFake struct {
 	CreateFn         func(comment *models.Comment) error
 	FindByCardIDFn   func(cardID int64) ([]models.Comment, error)
 	FindByPublicIDFn func(publicID string) (*models.Comment, error)
+	UpdateFn         func(comment *models.Comment) error
 	DeleteFn         func(id uint) error
 }
 
@@ -315,6 +332,13 @@ func (f *commentFake) FindByPublicID(publicID string) (*models.Comment, error) {
 		panic("commentFake.FindByPublicID called without a stub")
 	}
 	return f.FindByPublicIDFn(publicID)
+}
+
+func (f *commentFake) Update(comment *models.Comment) error {
+	if f.UpdateFn == nil {
+		panic("commentFake.Update called without a stub")
+	}
+	return f.UpdateFn(comment)
 }
 
 func (f *commentFake) Delete(id uint) error {

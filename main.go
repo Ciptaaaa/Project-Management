@@ -11,13 +11,15 @@ import (
 	"github.com/Ciptaaaa/Project-Management.git/services"
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/cors"
+	"github.com/gofiber/fiber/v3/middleware/helmet"
 )
 
 func main() {
 	config.LoadEnv()
 	config.ConnectDB()
 	seed.SeedAdmin()
-	app:= fiber.New()
+	app := fiber.New()
+	app.Use(helmet.New())
 	log.Printf("CORS allowed origin: %q", config.AppConfig.FrontendURL)
 	app.Use(cors.New(cors.Config{
 		AllowOrigins: []string{config.AppConfig.FrontendURL},
@@ -29,45 +31,54 @@ func main() {
 		return c.JSON(fiber.Map{"status": "ok"})
 	})
 
-	//user 
+	//repositories
 	userRepo := repositories.NewUserRepository()
-	userService := services.NewUserService(userRepo)
-	userController:= controllers.NewUserController(userService)
-
-	//board
 	boardRepo := repositories.NewBoardRepository()
-	boardMemberRepo := repositories.NewBoardMemberRepository() 
-	boardService := services.NewBoardService(boardRepo, userRepo,boardMemberRepo)
-	boardController := controllers.NewBoardController(boardService)
-
-	//list
+	boardMemberRepo := repositories.NewBoardMemberRepository()
 	listPosRepo := repositories.NewListPositionRepository()
 	listRepo := repositories.NewListRepository()
-	listService := services.NewListService(listRepo,boardRepo,listPosRepo)
-	listController := controllers.NewListController(listService)
-	
-	//label
 	labelRepo := repositories.NewLabelRepository()
+	cardRepo := repositories.NewCardRepository()
+	attachmentRepo := repositories.NewAttachmentRepository(config.DB)
+	commentRepo := repositories.NewCommentRepository()
+
+	//authz
+	authzService := services.NewAuthzService(boardRepo, boardMemberRepo, listRepo, cardRepo, userRepo, attachmentRepo)
+
+	//user
+	userService := services.NewUserService(userRepo)
+	userController := controllers.NewUserController(userService)
+
+	//board
+	boardService := services.NewBoardService(boardRepo, userRepo, boardMemberRepo)
+	boardController := controllers.NewBoardController(boardService, authzService)
+
+	//list
+	listService := services.NewListService(listRepo, boardRepo, listPosRepo)
+	listController := controllers.NewListController(listService, authzService)
+
+	//label
 	labelService := services.NewLabelService(labelRepo)
 	labelController := controllers.NewLabelController(labelService)
 
-	//card 
-	cardRepo := repositories.NewCardRepository()
-	cardService := services.NewCardService(cardRepo, listRepo, userRepo,labelRepo)
-	cardController := controllers.NewCardController(cardService)
+	//card
+	cardService := services.NewCardService(cardRepo, listRepo, userRepo, labelRepo)
+	cardController := controllers.NewCardController(cardService, authzService)
 
 	//attachment
-	attachmentRepo := repositories.NewAttachmentRepository(config.DB) 
 	attachmentService := services.NewAttachmentService(attachmentRepo, cardRepo, userRepo)
-	attachmentController := controllers.NewAttachmentController(attachmentService)
+	attachmentController := controllers.NewAttachmentController(attachmentService, authzService)
 
 	//comment
-	commentRepo := repositories.NewCommentRepository()
-	commentService := services.NewCommentService(commentRepo, cardRepo, userRepo, listRepo, boardRepo) 
-	commentController := controllers.NewCommentController(commentService)
+	commentService := services.NewCommentService(commentRepo, cardRepo, userRepo, listRepo, boardRepo)
+	commentController := controllers.NewCommentController(commentService, authzService)
 
-	
-	routes.Setup(app, userController, boardController, listController,cardController,labelController,attachmentController, commentController)
+	//checklist
+	checklistRepo := repositories.NewChecklistRepository()
+	checklistService := services.NewChecklistService(checklistRepo, cardRepo)
+	checklistController := controllers.NewChecklistController(checklistService, authzService)
+
+	routes.Setup(app, userController, boardController, listController, cardController, labelController, attachmentController, commentController, checklistController)
 
 	port:= config.AppConfig.AppPort
 	log.Println("Server is running on port:",port)

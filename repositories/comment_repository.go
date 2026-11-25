@@ -10,6 +10,7 @@ type CommentRepository interface {
 	Create(comment *models.Comment) error
 	FindByCardID(cardID int64) ([]models.Comment, error)
 	FindByPublicID(publicID string) (*models.Comment, error)
+	Update(comment *models.Comment) error
 	Delete(id uint) error
 }
 
@@ -41,6 +42,10 @@ func (r *commentRepository) FindByPublicID(publicID string) (*models.Comment, er
 		return nil, err
 	}
 	return &comment, nil
+}
+
+func (r *commentRepository) Update(comment *models.Comment) error {
+	return config.DB.Model(&models.Comment{}).Where("public_id = ?", comment.PublicID).Update("message", comment.Message).Error
 }
 
 func (r *commentRepository) Delete(id uint) error {

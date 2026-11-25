@@ -12,7 +12,8 @@ import (
 type CommentService interface {
 	Create(cardPublicID, userPublicID, message string) (*models.Comment, error)
 	GetByCardID(cardPublicID string) ([]models.Comment, error)
-	Delete(publicID, requesterPublicID string) error 
+	Update(publicID, requesterPublicID, message string) (*models.Comment, error)
+	Delete(publicID, requesterPublicID string) error
 }
 
 type commentService struct {
@@ -74,6 +75,34 @@ func (s *commentService) GetByCardID(cardPublicID string) ([]models.Comment, err
 		return nil, errors.New("card not found")
 	}
 	return s.commentRepo.FindByCardID(card.InternalID)
+}
+
+func (s *commentService) Update(publicID, requesterPublicID, message string) (*models.Comment, error) {
+	if message == "" {
+		return nil, errors.New("message is required")
+	}
+	comment, err := s.commentRepo.FindByPublicID(publicID)
+	if err != nil {
+		return nil, errors.New("comment not found")
+	}
+	requester, err := s.userRepo.FindByPublicID(requesterPublicID)
+	if err != nil {
+		return nil, errors.New("requester not found")
+	}
+	if requester.InternalID != comment.UserID && requester.Role != "admin" {
+		return nil, errors.New("you are not allowed to update this comment")
+	}
+	comment.Message = message
+	if err := s.commentRepo.Update(comment); err != nil {
+		return nil, err
+	}
+	comment.User = models.UserLite{
+		InternalID: requester.InternalID,
+		PublicID:   requester.PublicID,
+		Name:       requester.Name,
+		Email:      requester.Email,
+	}
+	return comment, nil
 }
 
 func (s *commentService) Delete(publicID, requesterPublicID string) error {
