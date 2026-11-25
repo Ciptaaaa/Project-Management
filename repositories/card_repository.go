@@ -2,7 +2,6 @@ package repositories
 
 import (
 	"fmt"
-	"path/filepath"
 
 	"github.com/Ciptaaaa/Project-Management.git/config"
 	"github.com/Ciptaaaa/Project-Management.git/models"
@@ -18,6 +17,7 @@ type CardRepository interface {
 	FindByID(id uint)(*models.Card, error)
 	FindByPublicID(publicID string)(*models.Card, error)
 	FindByListID(listID string) ([]models.Card,error)
+	SearchByBoard(boardPublicID, query, labelPublicID, assigneePublicID, due string) ([]models.Card, error)
 	FindCardPositionByListID(id int64)(*models.CardPosition, error)
 	UpdatePosition(listID string, position []string)error
 	AddLabel(cardID, labelID uint) error
@@ -68,13 +68,6 @@ func (r *cardRepository) FindByPublicID(publicID string)(*models.Card, error){
 	}).Preload("Attachments").Preload("Labels").Where("public_id = ?",publicID).First(&card).Error; err!=nil{
 		return nil,err
 	}
-	baseUrl := config.AppConfig.APPURL
-
-	for i := range card.Attachments{
-		card.Attachments[i].File = fmt.Sprintf("%s/files/%s ",baseUrl,
-		filepath.Base(card.Attachments[i].File),
-	)
-	}
 	return &card,nil
 }
 
@@ -83,6 +76,42 @@ func (r *cardRepository) FindByListID(listID string) ([]models.Card,error){
 	err := config.DB.Joins("JOIN lists ON lists.internal_id = cards.list_internal_id").
 	Where("lists.public_id = ?", listID).Order("position ASC").Find(&cards).Error
 	return cards,err
+}
+
+func (r *cardRepository) SearchByBoard(boardPublicID, query, labelPublicID, assigneePublicID, due string) ([]models.Card, error) {
+	var cards []models.Card
+	db := config.DB.Model(&models.Card{}).
+		Preload("Assignees.User", func(tx *gorm.DB) *gorm.DB {
+			return tx.Select("internal_id", "public_id", "name", "email")
+		}).
+		Preload("Labels").
+		Preload("Attachments").
+		Joins("JOIN lists ON lists.internal_id = cards.list_internal_id").
+		Where("lists.board_public_id = ?", boardPublicID)
+
+	if query != "" {
+		pattern := "%" + query + "%"
+		db = db.Where("(cards.title ILIKE ? OR cards.description ILIKE ?)", pattern, pattern)
+	}
+	if labelPublicID != "" {
+		db = db.Where("EXISTS (SELECT 1 FROM card_labels cl JOIN labels l ON l.internal_id = cl.label_internal_id WHERE cl.card_internal_id = cards.internal_id AND l.public_id = ?)", labelPublicID)
+	}
+	if assigneePublicID != "" {
+		db = db.Where("EXISTS (SELECT 1 FROM card_assignees ca JOIN users u ON u.internal_id = ca.user_internal_id WHERE ca.card_internal_id = cards.internal_id AND u.public_id = ?)", assigneePublicID)
+	}
+	switch due {
+	case "overdue":
+		db = db.Where("cards.due_date IS NOT NULL AND cards.due_date < NOW()")
+	case "today":
+		db = db.Where("cards.due_date >= CURRENT_DATE AND cards.due_date < CURRENT_DATE + INTERVAL '1 day'")
+	case "upcoming":
+		db = db.Where("cards.due_date >= CURRENT_DATE")
+	case "none":
+		db = db.Where("cards.due_date IS NULL")
+	}
+
+	err := db.Order("cards.created_at DESC").Find(&cards).Error
+	return cards, err
 }
 func (r *cardRepository) FindCardPositionByListID(id int64)(*models.CardPosition,error){
 	var position models.CardPosition

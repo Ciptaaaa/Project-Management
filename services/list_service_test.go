@@ -62,15 +62,9 @@ func TestListService_GetByBoardID_Success(t *testing.T) {
 	}
 }
 
-func TestListService_GetByBoardID_EmptyBoardTreatedAsError(t *testing.T) {
-	// Known gap: a valid board with no lists yet returns an error, so a freshly
-	// created board looks broken to the frontend. The check also runs after the
-	// list query, so that query result is discarded.
-	var listsStillQueried bool
-
+func TestListService_GetByBoardID_EmptyBoardReturnsEmpty(t *testing.T) {
 	svc := listServiceWith(
 		&listFake{FindByBoardIDFn: func(string) ([]models.List, error) {
-			listsStillQueried = true
 			return []models.List{}, nil
 		}},
 		&boardFake{FindByPublicIDFn: func(string) (*models.Board, error) {
@@ -82,17 +76,14 @@ func TestListService_GetByBoardID_EmptyBoardTreatedAsError(t *testing.T) {
 	)
 
 	got, err := svc.GetByBoardID("new-board")
-	if err == nil {
-		t.Fatal("an empty board now returns an empty result, update this test")
+	if err != nil {
+		t.Fatalf("GetByBoardID() error: %v", err)
 	}
-	if !strings.HasPrefix(err.Error(), "Lists position not found") {
-		t.Errorf("error = %q, want the \"Lists position not found\" prefix", err.Error())
+	if got == nil {
+		t.Fatal("GetByBoardID() returned nil")
 	}
-	if got != nil {
-		t.Error("GetByBoardID() failed but still returned a result")
-	}
-	if !listsStillQueried {
-		t.Error("listRepo.FindByBoardID is no longer called, the check moved earlier — update this test")
+	if len(got.Lists) != 0 || len(got.Positions) != 0 {
+		t.Errorf("got %+v, want empty lists and positions", got)
 	}
 }
 

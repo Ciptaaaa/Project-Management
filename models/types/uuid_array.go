@@ -33,7 +33,7 @@ func (a *UUIDArray) Scan(value interface{}) error{
 	*a= make(UUIDArray,0,len(parts))
 
 	for _, s:= range parts{
-		s= strings.TrimSpace(strings.Trim(s,`"`)) //delete space and kutip
+		s = strings.TrimSpace(strings.Trim(strings.TrimSpace(s), `"`)) //delete space and kutip
 		if s == ""{
 			continue
 		}

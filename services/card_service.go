@@ -19,6 +19,7 @@ type CardService interface {
 	Update(card *models.Card, listPublicID string) error
 	Delete(id uint)error
 	GetByListID(listPublicID string)([]models.Card,error)
+	SearchByBoard(boardPublicID, query, labelPublicID, assigneePublicID, due string) ([]models.Card, error)
 	GetByID(id uint)(*models.Card,error)
 	GetByPublicID(publicID string)(*models.Card,error)
 	AddLabel(cardPublicID, labelPublicID string) error
@@ -205,7 +206,7 @@ func (s *cardService) Update(card *models.Card, listPublicID string) error{
 	//update data card
 	card.InternalID = existingCard.InternalID
 	card.PublicID = existingCard.PublicID
-	card.ListID = existingCard.ListID
+	card.ListID = newList.InternalID
 	card.CreatedAt = existingCard.CreatedAt
 
 	if err := tx.Save(card).Error; err !=nil{
@@ -235,7 +236,11 @@ if err !=nil{
 //get card position
 position, err := s.cardRepo.FindCardPositionByListID(list.InternalID)
 if err != nil {
-	return nil, fmt.Errorf("failed to get card position: %w",err)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		position = nil
+	} else {
+		return nil, fmt.Errorf("failed to get card position: %w", err)
+	}
 }
 //get all card in list
 cards,err := s.cardRepo.FindByListID(listPublicID)
@@ -248,6 +253,10 @@ if position != nil && len(position.CardOrder)>0 {
 	cards = sortCardByPosition(cards,position.CardOrder)
 }
 return cards,nil
+}
+
+func (s *cardService) SearchByBoard(boardPublicID, query, labelPublicID, assigneePublicID, due string) ([]models.Card, error) {
+	return s.cardRepo.SearchByBoard(boardPublicID, query, labelPublicID, assigneePublicID, due)
 }
 func (s *cardService) GetByID(id uint)(*models.Card,error){
 return s.cardRepo.FindByID(id)

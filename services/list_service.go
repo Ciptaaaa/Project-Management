@@ -62,7 +62,10 @@ func ( s *listService) GetByBoardID(boardPublicID string)(*ListWithOrder, error)
 	}
 
 	if len(positions) == 0 {
-		return nil, errors.New("Lists position not found :") 
+		return &ListWithOrder{
+			Positions: []uuid.UUID{},
+			Lists:     lists,
+		}, nil
 	}
 	
 	//sorting by position
