@@ -48,21 +48,24 @@ func LoadEnv() {
 		log.Println("Tidak ada file .env — memakai env var dari proses (normal di production)")
 	}
 
-	AppConfig =  &Config{
-		AppPort: getEnv("PORT","3030"),
-		DBHost: getEnv("DB_HOST","localhost"),
-		DBPort: getEnv("DB_PORT","5432"),
-		DBUser: getEnv("DB_USER","postgres"),
-		DBPassword: getEnv("DB_PASSWORD","password"),
-		DBName: getEnv("DB_NAME","project_management"),
-		DBSSLMode: getEnv("DB_SSLMODE","disable"),
-		JWTSecret: getEnv("JWT_SECRET","secret"),
-		JWTExpire: getEnv("JWT_EXPIRED", getEnv("JWT_EXPIRY","6h")),
-		// JWTExpireMinutes: getEnv("JWT_EXPIRY_MINUTES","60"),
-		JWTRefreshToken: getEnv("REFRESH_TOKEN_EXPIRED","24h"),
-		APPURL: getEnv("APP_URL","http://localhost:3030"),
-		CloudinaryURL: getEnv("CLOUDINARY_URL",""),
-		FrontendURL: getEnv("FRONTEND_URL","http://localhost:4321"),
+	AppConfig = &Config{
+		AppPort:         getEnv("PORT", "3030"),
+		DBHost:          getEnv("DB_HOST", "localhost"),
+		DBPort:          getEnv("DB_PORT", "5432"),
+		DBUser:          getEnv("DB_USER", "postgres"),
+		DBPassword:      getEnv("DB_PASSWORD", ""),
+		DBName:          getEnv("DB_NAME", "project_management"),
+		DBSSLMode:       getEnv("DB_SSLMODE", "disable"),
+		JWTSecret:       getEnv("JWT_SECRET", ""),
+		JWTExpire:       getEnv("JWT_EXPIRED", getEnv("JWT_EXPIRY", "15m")),
+		JWTRefreshToken: getEnv("REFRESH_TOKEN_EXPIRED", "24h"),
+		APPURL:          getEnv("APP_URL", "http://localhost:3030"),
+		CloudinaryURL:   getEnv("CLOUDINARY_URL", ""),
+		FrontendURL:     getEnv("FRONTEND_URL", "http://localhost:4321"),
+	}
+
+	if AppConfig.JWTSecret == "" {
+		log.Fatal("JWT_SECRET environment variable is required")
 	}
 }
 

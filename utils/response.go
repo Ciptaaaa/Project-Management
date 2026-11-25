@@ -89,6 +89,14 @@ func Unauthorized(c fiber.Ctx, message string,  err string)error {
 		Error: err,
 	})
 }
+func Forbidden(c fiber.Ctx, message string, err string) error {
+	return c.Status(fiber.StatusForbidden).JSON(Response{
+		Status:       "Forbidden!",
+		ResponseCode: fiber.StatusForbidden,
+		Message:      message,
+		Error:        err,
+	})
+}
 func InternalServerError(c fiber.Ctx, message string,  err string)error {
 	return c.Status(fiber.StatusInternalServerError).JSON(Response {
 		Status:"Internal server error !",

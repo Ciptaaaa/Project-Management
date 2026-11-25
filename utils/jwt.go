@@ -11,37 +11,55 @@ import (
 
 //generate token jwt
 
-func GenerateToken (userID int64, role,email string, publicID uuid.UUID) (string, error){
+func GenerateToken(userID int64, role, email string, publicID uuid.UUID) (string, error) {
 	secret := config.AppConfig.JWTSecret
-	duration, _ := time.ParseDuration(config.AppConfig.JWTExpire)
-claims :=  jwt.MapClaims{
-	"user_id": userID,
-	"role":role,
-	"public_id":publicID,
-	"email":email,
-	"exp":time.Now().Add(duration).Unix(),
+	if secret == "" {
+		return "", errors.New("jwt secret is not configured")
+	}
+	duration, err := time.ParseDuration(config.AppConfig.JWTExpire)
+	if err != nil {
+		return "", errors.New("invalid jwt expire duration")
+	}
+	claims := jwt.MapClaims{
+		"user_id":    userID,
+		"role":       role,
+		"public_id":  publicID,
+		"email":      email,
+		"token_type": "access",
+		"exp":        time.Now().Add(duration).Unix(),
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+
+	return token.SignedString([]byte(secret))
 }
 
-token:= jwt.NewWithClaims(jwt.SigningMethodHS256,claims)
-
-return token.SignedString([]byte(secret))
-}
-//generate refresh token
-func GenerateRefreshToken (userID int64) (string, error){
+// generate refresh token
+func GenerateRefreshToken(userID int64) (string, error) {
 	secret := config.AppConfig.JWTSecret
-	duration, _ := time.ParseDuration(config.AppConfig.JWTRefreshToken)
-claims :=  jwt.MapClaims{
-	"user_id": userID,
-	"exp":time.Now().Add(duration).Unix(),
-}
+	if secret == "" {
+		return "", errors.New("jwt secret is not configured")
+	}
+	duration, err := time.ParseDuration(config.AppConfig.JWTRefreshToken)
+	if err != nil {
+		return "", errors.New("invalid refresh token expire duration")
+	}
+	claims := jwt.MapClaims{
+		"user_id":    userID,
+		"token_type": "refresh",
+		"exp":        time.Now().Add(duration).Unix(),
+	}
 
-token:= jwt.NewWithClaims(jwt.SigningMethodHS256,claims)
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 
-return token.SignedString([]byte(secret))
+	return token.SignedString([]byte(secret))
 }
 
 func ParseRefreshToken(tokenStr string) (int64, error) {
 	secret := config.AppConfig.JWTSecret
+	if secret == "" {
+		return 0, errors.New("jwt secret is not configured")
+	}
 
 	token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
 		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
@@ -58,7 +76,12 @@ func ParseRefreshToken(tokenStr string) (int64, error) {
 		return 0, errors.New("invalid refresh token claims")
 	}
 
-	userIDFloat, ok := claims["user_id"].(float64) 
+	tokenType, _ := claims["token_type"].(string)
+	if tokenType != "refresh" {
+		return 0, errors.New("invalid token type")
+	}
+
+	userIDFloat, ok := claims["user_id"].(float64)
 	if !ok {
 		return 0, errors.New("user_id claim missing")
 	}

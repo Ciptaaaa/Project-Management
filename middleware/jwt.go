@@ -55,6 +55,9 @@ func JWTProtected() fiber.Handler {
 		if !ok {
 			return utils.Unauthorized(ctx, "Invalid token claims", "")
 		}
+		if tokenType, _ := claims["token_type"].(string); tokenType != "access" {
+			return utils.Unauthorized(ctx, "Invalid token type", "access token required")
+		}
 		ctx.Locals("user", claims)
 
 		return ctx.Next()

@@ -198,40 +198,31 @@ func TestParseRefreshToken_MissingUserIDClaim(t *testing.T) {
 	}
 }
 
-func TestGenerateToken_UnparsableDurationExpiresImmediately(t *testing.T) {
-	// Known gap: ParseDuration fails silently, so a malformed JWT_EXPIRE yields a
-	// token that is already expired instead of an error at startup.
+func TestGenerateToken_UnparsableDurationRejected(t *testing.T) {
 	withConfig(t, "test-secret", "6 hours", "24h")
 
-	tokenStr, err := GenerateToken(1, "user", "a@b.com", uuid.New())
-	if err != nil {
-		t.Fatalf("GenerateToken() error: %v", err)
-	}
-
-	claims := readClaimsUnverified(t, tokenStr)
-	exp, ok := claims["exp"].(float64)
-	if !ok {
-		t.Fatalf("exp claim is not a number: %v", claims["exp"])
-	}
-	if ttl := time.Until(time.Unix(int64(exp), 0)); ttl > 2*time.Second {
-		t.Errorf("token lives for %v, the ParseDuration error is now handled — update this test", ttl)
+	if _, err := GenerateToken(1, "user", "a@b.com", uuid.New()); err == nil {
+		t.Fatal("GenerateToken() succeeded with unparsable duration, want an error")
 	}
 }
 
-func TestGenerateToken_EmptySecretStillSigns(t *testing.T) {
-	// Known gap: an unset JWT_SECRET signs with an empty key, which anyone can
-	// reproduce. Rejecting it at startup flips this test red by design.
+func TestGenerateToken_EmptySecretRejected(t *testing.T) {
 	withConfig(t, "", "6h", "24h")
 
-	tokenStr, err := GenerateToken(1, "admin", "a@b.com", uuid.New())
+	if _, err := GenerateToken(1, "admin", "a@b.com", uuid.New()); err == nil {
+		t.Fatal("GenerateToken() succeeded with empty secret, want an error")
+	}
+}
+
+func TestParseRefreshToken_RejectsAccessToken(t *testing.T) {
+	withConfig(t, "test-secret", "6h", "24h")
+
+	accessToken, err := GenerateToken(1, "user", "a@b.com", uuid.New())
 	if err != nil {
 		t.Fatalf("GenerateToken() error: %v", err)
 	}
 
-	_, err = jwt.Parse(tokenStr, func(*jwt.Token) (interface{}, error) {
-		return []byte(""), nil
-	})
-	if err != nil {
-		t.Errorf("an empty secret no longer validates (%v), the guard was added — update this test", err)
+	if _, err := ParseRefreshToken(accessToken); err == nil {
+		t.Fatal("ParseRefreshToken() accepted an access token")
 	}
 }

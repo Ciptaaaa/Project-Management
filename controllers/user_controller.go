@@ -23,10 +23,23 @@ func NewUserController(s services.UserService) *UserController {
 }
 
 func (c *UserController) Register(ctx fiber.Ctx) error {
-	user := new(models.User)
+	var body struct {
+		Name     string `json:"name"`
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
 
-	if err := ctx.Bind().Body(user); err != nil {
+	if err := ctx.Bind().Body(&body); err != nil {
 		return utils.BadRequest(ctx, "Failed Parsed Data", err.Error())
+	}
+	if body.Name == "" || body.Email == "" || len(body.Password) < 6 {
+		return utils.BadRequest(ctx, "Failed Registration", "name, email, and password (min 6 chars) are required")
+	}
+
+	user := &models.User{
+		Name:     body.Name,
+		Email:    body.Email,
+		Password: body.Password,
 	}
 
 	if err := c.service.Register(user); err != nil {
@@ -63,9 +76,7 @@ func (c *UserController) Login(ctx fiber.Ctx) error {
 	var userResponse models.UserResponse
 	_ = copier.Copy(&userResponse, &user)
 	return utils.Success(ctx, "Login Successfully!", fiber.Map{
-		"access_token":  token,
-		"refresh_token": refreshToken,
-		"user":          userResponse,
+		"user": userResponse,
 	})
 }
 
@@ -138,27 +149,39 @@ func (c *UserController) UpdateUser(ctx fiber.Ctx) error {
 	if err != nil {
 		return utils.BadRequest(ctx, "Invalid ID Format", err.Error())
 	}
-	var user models.User
 
-	if err := ctx.Bind().Body(&user); err != nil {
-		return utils.BadRequest(ctx, "Failed Parsing Data", err.Error())
+	claims, ok := ctx.Locals("user").(jwt.MapClaims)
+	if !ok {
+		return utils.Unauthorized(ctx, "Invalid session", "claims missing")
+	}
+	requesterPublicID, _ := claims["public_id"].(string)
+	requesterRole, _ := claims["role"].(string)
+	if requesterPublicID != id && requesterRole != "admin" {
+		return utils.Forbidden(ctx, "Forbidden", "you are not allowed to update this user")
 	}
 
-	user.PublicID = publicID
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := ctx.Bind().Body(&body); err != nil {
+		return utils.BadRequest(ctx, "Failed Parsing Data", err.Error())
+	}
+	user := models.User{
+		PublicID: publicID,
+		Name:     body.Name,
+	}
 
 	if err := c.service.Update(&user); err != nil {
 		return utils.BadRequest(ctx, "Failed Update Data", err.Error())
 	}
 
 	userUpdated, err := c.service.GetByPublicID(id)
-
 	if err != nil {
 		return utils.InternalServerError(ctx, "Failed Receive Data", err.Error())
 	}
 
 	var userResp models.UserResponse
 	err = copier.Copy(&userResp, userUpdated)
-
 	if err != nil {
 		return utils.InternalServerError(ctx, "Error parsing data", err.Error())
 	}
@@ -167,9 +190,28 @@ func (c *UserController) UpdateUser(ctx fiber.Ctx) error {
 }
 
 func (c *UserController) DeleteUser(ctx fiber.Ctx) error {
-	id, _ := strconv.Atoi(ctx.Params("id"))
-	if err := c.service.Delete(uint(id)); err != nil {
-		return utils.InternalServerError(ctx, "Internal Server Error!", err.Error())
+	id := ctx.Params("id")
+	if _, err := uuid.Parse(id); err != nil {
+		return utils.BadRequest(ctx, "Invalid ID Format", err.Error())
+	}
+
+	claims, ok := ctx.Locals("user").(jwt.MapClaims)
+	if !ok {
+		return utils.Unauthorized(ctx, "Invalid session", "claims missing")
+	}
+	requesterPublicID, _ := claims["public_id"].(string)
+	requesterRole, _ := claims["role"].(string)
+	if requesterPublicID != id && requesterRole != "admin" {
+		return utils.Forbidden(ctx, "Forbidden", "you are not allowed to delete this user")
+	}
+
+	target, err := c.service.GetByPublicID(id)
+	if err != nil {
+		return utils.NotFound(ctx, "User not found", err.Error())
+	}
+
+	if err := c.service.Delete(uint(target.InternalID)); err != nil {
+		return utils.InternalServerError(ctx, "Failed to delete user", err.Error())
 	}
 	return utils.Success(ctx, "Successfully Delete user", id)
 }
