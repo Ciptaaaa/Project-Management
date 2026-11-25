@@ -1,19 +1,44 @@
 package repositories
 
 import (
+	"strings"
 	"time"
 
 	"github.com/Ciptaaaa/Project-Management.git/config"
 	"github.com/Ciptaaaa/Project-Management.git/models"
 )
 
+var allowedBoardSortFields = map[string]string{
+	"id":         "internal_id",
+	"title":      "title",
+	"created_at": "created_at",
+	"due_date":   "due_date",
+}
+
+func buildBoardSortClause(sort string) string {
+	if sort == "" {
+		return ""
+	}
+	desc := strings.HasPrefix(sort, "-")
+	key := strings.TrimPrefix(sort, "-")
+	col, ok := allowedBoardSortFields[key]
+	if !ok {
+		return ""
+	}
+	if desc {
+		return col + " DESC"
+	}
+	return col + " ASC"
+}
+
 type BoardRepository interface {
-Create(board *models.Board)error
-Update(board *models.Board) error
-FindByPublicID(publicID string) (*models.Board, error)
-AddMember(boardID uint, userIDs []uint)error
-RemoveMember(boardId uint, userIDs []uint) error
-FindAllByUserPaginate(userPublicID, filter,sort string, limit,offset int) ([]models.Board,int64,  error)
+	Create(board *models.Board) error
+	Update(board *models.Board) error
+	Delete(publicID string) error
+	FindByPublicID(publicID string) (*models.Board, error)
+	AddMember(boardID uint, userIDs []uint) error
+	RemoveMember(boardId uint, userIDs []uint) error
+	FindAllByUserPaginate(userPublicID, filter, sort string, limit, offset int) ([]models.Board, int64, error)
 }
 
 type boardRepository struct {
@@ -33,6 +58,10 @@ func (r *boardRepository) Update(board *models.Board) error {
 		"description":board.Description,
 		"due_date":board.Duedate,
 	}).Error
+}
+
+func (r *boardRepository) Delete(publicID string) error {
+	return config.DB.Where("public_id = ?", publicID).Delete(&models.Board{}).Error
 }
 
 func (r *boardRepository) FindByPublicID(publicID string) (*models.Board, error){
@@ -85,9 +114,9 @@ func (r *boardRepository) FindAllByUserPaginate(userPublicID, filter,sort string
 
 	//sorting creaated at
 
-	if sort != ""{
-		query = query.Order(sort)
-	}else{
+	if sortClause := buildBoardSortClause(sort); sortClause != "" {
+		query = query.Order(sortClause)
+	} else {
 		query = query.Order("created_at desc")
 	}
 

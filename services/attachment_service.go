@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log"
 	"time"
 
 	"github.com/Ciptaaaa/Project-Management.git/config"
@@ -33,10 +34,14 @@ func NewAttachmentService(
 	cardRepo repositories.CardRepository,
 	userRepo repositories.UserRepository,
 ) AttachmentService {
-	cld, err := cloudinary.NewFromURL(config.AppConfig.CloudinaryURL)
-	if err != nil {
-		// Handle the error appropriately
-		panic("failed to initialize cloudinary client: " + err.Error())
+	var cld *cloudinary.Cloudinary
+	if config.AppConfig.CloudinaryURL != "" {
+		var err error
+		cld, err = cloudinary.NewFromURL(config.AppConfig.CloudinaryURL)
+		if err != nil {
+			log.Printf("warning: failed to initialize cloudinary client: %v", err)
+			cld = nil
+		}
 	}
 	return &attachmentService{attachmentRepo, cardRepo, userRepo, cld}
 }
@@ -50,6 +55,9 @@ func (s *attachmentService) GetByCardID(cardPublicID string) ([]models.CardAttac
 }
 
 func (s *attachmentService) Create(cardPublicID, userPublicID string, file io.Reader, filename string) (*models.CardAttachment, error) {
+	if s.cld == nil {
+		return nil, errors.New("attachment storage is not configured")
+	}
 	card, err := s.cardRepo.FindByPublicID(cardPublicID)
 	if err != nil {
 		return nil, errors.New("card not found")
@@ -82,6 +90,9 @@ func (s *attachmentService) Create(cardPublicID, userPublicID string, file io.Re
 }
 
 func (s *attachmentService) DeleteByPublicID(publicId uuid.UUID) error {
+	if s.cld == nil {
+		return errors.New("attachment storage is not configured")
+	}
 	attachment, err := s.attachmentRepo.GetByPublicId(publicId)
 	if err != nil {
 		return errors.New("attachment not found")
