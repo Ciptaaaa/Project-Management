@@ -19,7 +19,9 @@ func main() {
 	config.ConnectDB()
 	seed.SeedAdmin()
 	app := fiber.New()
-	app.Use(helmet.New())
+	app.Use(helmet.New(helmet.Config{
+		CrossOriginResourcePolicy: "cross-origin",
+	}))
 	log.Printf("CORS allowed origin: %q", config.AppConfig.FrontendURL)
 	app.Use(cors.New(cors.Config{
 		AllowOrigins: []string{config.AppConfig.FrontendURL},
