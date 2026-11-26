@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"strings"
 
 	"github.com/Ciptaaaa/Project-Management.git/config"
 	"github.com/Ciptaaaa/Project-Management.git/controllers"
@@ -22,11 +23,17 @@ func main() {
 	app.Use(helmet.New(helmet.Config{
 		CrossOriginResourcePolicy: "cross-origin",
 	}))
-	log.Printf("CORS allowed origin: %q", config.AppConfig.FrontendURL)
+	var allowedOrigins []string
+	for _, o := range strings.Split(config.AppConfig.FrontendURL, ",") {
+		if trimmed := strings.TrimSpace(o); trimmed != "" {
+			allowedOrigins = append(allowedOrigins, trimmed)
+		}
+	}
+	log.Printf("CORS allowed origins: %q", allowedOrigins)
 	app.Use(cors.New(cors.Config{
-		AllowOrigins: []string{config.AppConfig.FrontendURL},
-		AllowHeaders: []string{"Origin", "Content-Type", "Accept", "Authorization"},
-		AllowMethods: []string{"GET", "POST", "PUT", "DELETE"},
+		AllowOrigins:     allowedOrigins,
+		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization"},
+		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE"},
 		AllowCredentials: true,
 	}))
 	app.Get("/health", func(c fiber.Ctx) error {
